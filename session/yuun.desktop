@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Yuun
+Comment=Yuun desktop on Sway
+Type=Application
+Exec=/usr/local/lib/yuun/session/start
+TryExec=/usr/local/lib/yuun/session/start

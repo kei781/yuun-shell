@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+: "${YUUN_HOME:?}"
+qs -p "$YUUN_HOME/shell" kill || true
+sleep 0.4
+exec qs -p "$YUUN_HOME/shell" -n

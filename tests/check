@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+for f in session/{start,restart,manage}; do sh -n "$f"; done
+desktop-file-validate session/yuun.desktop
+export DESTDIR=$(mktemp -d)
+trap 'rm -rf "$DESTDIR"' EXIT
+mkdir -p "$DESTDIR/usr/share/xsessions"
+touch "$DESTDIR/usr/share/xsessions/cinnamon.desktop"
+session/manage install
+test -x "$DESTDIR/usr/local/lib/yuun/session/start"
+if session/manage install 2>/dev/null; then exit 1; fi
+session/manage remove
+test -f "$DESTDIR/usr/share/xsessions/cinnamon.desktop"
+test ! -e "$DESTDIR/usr/share/wayland-sessions/yuun.desktop"
+python3 -B -m unittest discover -s tests

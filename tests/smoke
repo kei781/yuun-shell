@@ -1,0 +1,97 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+export XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_DATA_HOME=$XDG_RUNTIME_DIR/data XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/configs XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache
+mkdir -p "$XDG_DATA_HOME/applications"
+cat > "$XDG_DATA_HOME/applications/yuun-fixture.desktop" <<APP
+[Desktop Entry]
+Type=Application
+Name=YuunFixture
+Exec=touch $XDG_RUNTIME_DIR/launched
+APP
+export WLR_BACKENDS=headless WLR_RENDERER=pixman QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+unset DISPLAY SWAYSOCK WAYLAND_DISPLAY
+mkdir -p .local
+export YUUN_HOME=$XDG_RUNTIME_DIR/yuun
+mkdir -p "$YUUN_HOME/shell"
+cp -r session "$YUUN_HOME/"
+cp shell/*.qml "$YUUN_HOME/shell/"
+cp tests/fixture.py "$YUUN_HOME/shell/service.py"
+printf "include %s/session/sway.conf\noutput * mode 1440x900\n" "$YUUN_HOME" > "$XDG_RUNTIME_DIR/config"
+sway -c "$XDG_RUNTIME_DIR/config" >.local/sway.log 2>&1 &
+wm=$!
+trap 'kill "$wm" ${pointer:-} 2>/dev/null || true; wait || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+for i in {1..50}; do
+    for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+        if [[ -S "$sock" ]]; then export WAYLAND_DISPLAY=${sock##*/}; break 2; fi
+    done
+    sleep .1
+done
+: "${WAYLAND_DISPLAY:?see .local/sway.log}"
+ipc() { qs -p "$YUUN_HOME/shell" ipc call yuun "$1"; }
+sleep 1
+export SWAYSOCK=$(echo "$XDG_RUNTIME_DIR"/sway-ipc.*.sock)
+python3 tests/pointer.py &
+pointer=$!
+sleep .3
+click() {
+    swaymsg seat seat0 cursor set "$1" "$2" >/dev/null
+    sleep .1
+    swaymsg seat seat0 cursor press button1 >/dev/null
+    swaymsg seat seat0 cursor release button1 >/dev/null
+    sleep .3
+}
+for p in apps settings ai; do
+    ipc "$p"
+    sleep .4
+    test "$(ipc state)" = "$p"
+    grim ".local/$p.png"
+done
+wtype -s 150 -d 30 test -k Return -s 100
+sleep .5
+test -f "$XDG_RUNTIME_DIR/asked"
+test ! -f "$XDG_RUNTIME_DIR/approved"
+grim .local/proposal.png
+click 515 620
+test -f "$XDG_RUNTIME_DIR/approved"
+wtype -s 200 -k Escape -s 150
+sleep .2
+test "$(ipc state)" = closed
+ipc apps
+sleep .3
+wtype -s 150 -d 30 yuunfixture -s 100 -k Return -s 100
+sleep .5
+test -f "$XDG_RUNTIME_DIR/launched"
+for n in One Two; do
+    zenity --info --text "$n" --title "$n" >/dev/null 2>&1 &
+    sleep .5
+done
+grim .local/windows.png
+focused() {
+    swaymsg -t get_tree -r | python3 -c 'import sys,json
+def walk(node):
+    if node.get("focused"): print(node["name"])
+    for child in node["nodes"] + node["floating_nodes"]: walk(child)
+walk(json.load(sys.stdin))'
+}
+before=$(focused)
+if [[ $before = One ]]; then target=Two; else target=One; fi
+swaymsg "[title=^${target}$] focus" >/dev/null
+sleep .3
+first=$(focused)
+test "$first" = "$target"
+swaymsg "[title=^${before}$] focus" >/dev/null
+sleep .3
+click 610 854
+if [[ "$before" = "$(focused)" ]]; then click 730 854; fi
+test "$(focused)" = "$target"
+swaymsg output HEADLESS-1 mode 1280x720
+ipc settings
+sleep .4
+grim .local/small.png
+session/restart >.local/qs.log 2>&1 &
+sleep 1
+test "$(ipc state)" = closed
+echo PASS
+qs -p "$YUUN_HOME/shell" kill

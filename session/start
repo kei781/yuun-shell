@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export YUUN_HOME="$PWD" XDG_CURRENT_DESKTOP=Yuun:sway XDG_SESSION_TYPE=wayland
+command -v qs >/dev/null
+command -v sway >/dev/null
+cd "$HOME"
+exec sway -c "$YUUN_HOME/session/sway.conf"

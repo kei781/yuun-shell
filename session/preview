@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export YUUN_HOME="$PWD"
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    export WLR_BACKENDS=wayland
+elif [ -n "${DISPLAY:-}" ]; then
+    export WLR_BACKENDS=x11
+else
+    echo 'Start inside an existing desktop.' >&2
+    exit 1
+fi
+export QT_QPA_PLATFORM=wayland WLR_RENDERER=pixman QT_QUICK_BACKEND=software
+exec sway -c "$YUUN_HOME/session/sway.conf"
