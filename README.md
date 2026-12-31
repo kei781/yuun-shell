@@ -6,8 +6,9 @@ Quickshell과 QML로 만든 실험용 Wayland 데스크톱 셸입니다. Sway �
 
 ## 실행
 
-검증 기준은 Quickshell 0.3.2, 호환 Qt 6 및 Wayland 플러그인, QtQuick, Sway 1.11, Python 3입니다. 음량은 wpctl, 밝기는 brightnessctl과 장치 쓰기 권한이 필요합니다.
+검증 기준은 Quickshell 0.3.2, 호환 Qt 6 및 Wayland 플러그인, QtQuick, Sway 1.11, Python 3입니다. 음량은 wpctl, 밝기는 brightnessctl이 필요합니다. 직접 쓰기가 거부되면 busctl로 활성 로그인 세션의 밝기 제어를 요청합니다.
 
+- 런처에서 이름을 입력하고 방향키로 선택한 뒤 Enter를 누릅니다. 설정을 열면 음량과 밝기가 표시되며 읽기 실패는 — 로 표시됩니다.
 - 기존 X11 또는 Wayland 화면에서 `session/preview`로 중첩 Sway를 엽니다. 창을 닫아 종료합니다. 앱 실행과 설정 변경은 실제 사용자 환경에 적용됩니다.
 - 이미 Sway를 실행 중이면 `qs -p shell`로 셸만 열 수 있습니다.
 - AI는 127.0.0.1 포트 11434의 Ollama와 설치된 로컬 모델이 필요합니다. 기본 모델은 `qwen3:4b`입니다. 시작 전 `YUUN_MODEL`로 변경할 수 있습니다. 로컬 모델만 선택하세요.
@@ -15,7 +16,7 @@ Quickshell과 QML로 만든 실험용 Wayland 데스크톱 셸입니다. Sway �
 
 ## 테스트
 
-`tests/check`는 desktop-file-utils와 Python으로 서비스, 설치 충돌 및 제거를 검사합니다. `dbus-run-session -- tests/smoke`는 grim, wtype, zenity를 사용합니다. 로그와 화면 캡처는 Git에서 제외된 .local/에만 생성됩니다.
+`tests/check`는 desktop-file-utils와 Python으로 서비스, 설치 충돌 및 제거를 검사합니다. `tests/smoke`는 grim, wtype, zenity를 사용합니다. 로그와 화면 캡처는 Git에서 제외된 .local/에만 생성됩니다.
 
 ## 독립 세션과 복구
 
@@ -31,3 +32,7 @@ Quickshell과 QML로 만든 실험용 Wayland 데스크톱 셸입니다. Sway �
 ## 라이선스
 
 [MIT + No Capture License 1.1](LICENSE) (LicenseRef-MITNC-1.1) 적용. 소스 공개 라이선스이며 제2조의 이용 제한을 확인하세요.
+
+## AI 사용 시 유의점
+
+모델 준비 상태는 Ollama의 설치 목록을 기준으로 합니다. 모델은 의도를 잘못 해석할 수 있습니다. 변경을 원할 때만 승인 버튼의 실제 동작과 수치를 확인하고 누르세요. Esc로 제안을 폐기합니다. 승인 전에는 장치 설정을 변경하지 않습니다.

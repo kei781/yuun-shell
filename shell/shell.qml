@@ -16,6 +16,11 @@ ShellRoot {
     readonly property var actions: ({"louder":"음량 +5%", "softer":"음량 −5%", "mute":"음소거 전환",
                                     "brighter":"밝기 +5%", "dimmer":"밝기 −5%"})
     onPageChanged: {
+        if (page === "settings") {
+            feedback.text = ""
+            meter.running = true
+        }
+        if (page === "ai") status.running = true
         proposal = ""
         agent.discard = true
         reply.text = "입력한 질문만 전송합니다. 설정 변경은 승인 후 적용됩니다."
@@ -92,6 +97,16 @@ ShellRoot {
         }
     }
     Process {
+        id: meter
+        command: ["python3", root.helper, "levels"]
+        stdout: StdioCollector { onStreamFinished: deviceState.text = text.trim() }
+    }
+    Process {
+        id: status
+        command: ["python3", root.helper, "status"]
+        stdout: StdioCollector { onStreamFinished: modelState.text = text.trim() }
+    }
+    Process {
         id: control
         function run(action) {
             if (running) return
@@ -101,6 +116,7 @@ ShellRoot {
         stdout: StdioCollector {
             onStreamFinished: {
                 feedback.text = text.trim()
+                if (root.page === "settings") meter.running = true
                 if (root.page === "ai") reply.text = text.trim()
             }
         }
@@ -117,7 +133,7 @@ ShellRoot {
                 if (agent.discard) return
                 try {
                     const data = JSON.parse(text)
-                    reply.text = data.answer
+                    reply.text = data.action ? data.answer : "AI · " + data.answer
                     root.proposal = data.action
                 } catch (error) { reply.text = "응답을 읽을 수 없습니다." }
             }
@@ -132,7 +148,7 @@ ShellRoot {
         WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         visible: root.page !== ""
         implicitWidth: Math.min(492, screen.width - 24)
-        implicitHeight: root.page === "settings" ? 256 : 432
+        implicitHeight: root.page === "settings" ? 286 : 432
         color: "transparent"
         Rectangle {
             id: card
@@ -160,6 +176,12 @@ ShellRoot {
                         text: root.page === "ai" ? "로컬 AI" : root.page === "apps" ? "앱 열기" : "빠른 설정"
                         font.pixelSize: 25; font.bold: true; color: "#f6eeff"
                     }
+                    Text {
+                        id: modelState
+                        visible: root.page === "ai"
+                        anchors.centerIn: parent
+                        color: "#d1baff"; font.pixelSize: 14
+                    }
                     Pill { anchors.right: parent.right; label: "×"; motion: root.motion; onChosen: root.page = "" }
                 }
                 Rectangle {
@@ -177,8 +199,16 @@ ShellRoot {
                             text: root.page === "ai" ? "Ollama에 질문하기" : "앱 이름 검색"
                             color: "#cabfd8"; font: field.font
                         }
+                        Keys.onDownPressed: event => {
+                            event.accepted = root.page === "apps"
+                            if (event.accepted) apps.moveSelection(1)
+                        }
+                        Keys.onUpPressed: event => {
+                            event.accepted = root.page === "apps"
+                            if (event.accepted) apps.moveSelection(-1)
+                        }
                         onAccepted: {
-                            if (root.page === "apps" && apps.count) apps.launch(apps.model[0])
+                            if (root.page === "apps" && apps.count) apps.launch(apps.model[Math.max(0, apps.currentIndex)])
                             else if (root.page === "ai") send.chosen()
                         }
                     }
@@ -188,10 +218,21 @@ ShellRoot {
                     visible: root.page === "apps"
                     width: parent.width; height: 260; spacing: 4; clip: true
                     model: visible ? DesktopEntries.applications.values.filter(app =>
-                        app.name.toLowerCase().includes(field.text.trim().toLowerCase())) : []
+                        app.name.toLowerCase().includes(field.text.trim().toLowerCase())).sort((a, b) => a.name.localeCompare(b.name)) : []
+                    onModelChanged: {
+                        currentIndex = count ? 0 : -1
+                        positionViewAtBeginning()
+                    }
+                    function moveSelection(delta) {
+                        if (!count) return
+                        currentIndex = Math.max(0, Math.min(count - 1, currentIndex + delta))
+                        positionViewAtIndex(currentIndex, ListView.Contain)
+                    }
                     function launch(app) { app.execute(); root.page = "" }
                     delegate: Pill {
                         required property var modelData
+                        required property int index
+                        selected: index === apps.currentIndex
                         label: modelData.name; width: apps.width
                         motion: root.motion
                         onChosen: apps.launch(modelData)
@@ -200,6 +241,7 @@ ShellRoot {
                 }
                 Column {
                     visible: root.page === "settings"; spacing: 12
+                    Text { id: deviceState; color: "#a5ebce"; font.pixelSize: 16 }
                     Row {
                         spacing: 8
                         Pill { id: mute; width: 168; label: "음소거 전환"; motion: root.motion; onChosen: control.run("mute") }

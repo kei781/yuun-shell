@@ -1,25 +1,29 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-export XDG_RUNTIME_DIR=$(mktemp -d)
+if [[ ${1:-} != --isolated ]]; then
+    exec dbus-run-session --config-file=tests/bus.conf -- "$0" --isolated
+fi
+XDG_RUNTIME_DIR=$(mktemp -d)
+export XDG_RUNTIME_DIR
 export XDG_DATA_HOME=$XDG_RUNTIME_DIR/data XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/configs XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache
 mkdir -p "$XDG_DATA_HOME/applications"
 cat > "$XDG_DATA_HOME/applications/yuun-fixture.desktop" <<APP
 [Desktop Entry]
 Type=Application
-Name=YuunFixture
+Name=YuunFixture A
 Exec=touch $XDG_RUNTIME_DIR/launched
 APP
+sed 's/Fixture A/Fixture B/;s@/launched@/second@' "$XDG_DATA_HOME/applications/yuun-fixture.desktop" > "$XDG_DATA_HOME/applications/yuun-second.desktop"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
 unset DISPLAY SWAYSOCK WAYLAND_DISPLAY
 mkdir -p .local
-export YUUN_HOME=$XDG_RUNTIME_DIR/yuun
-mkdir -p "$YUUN_HOME/shell"
-cp -r session "$YUUN_HOME/"
-cp shell/*.qml "$YUUN_HOME/shell/"
+export DESTDIR=$XDG_RUNTIME_DIR/stage
+session/manage install
+export YUUN_HOME=$DESTDIR/usr/local/lib/yuun
 cp tests/fixture.py "$YUUN_HOME/shell/service.py"
-printf "include %s/session/sway.conf\noutput * mode 1440x900\n" "$YUUN_HOME" > "$XDG_RUNTIME_DIR/config"
-sway -c "$XDG_RUNTIME_DIR/config" >.local/sway.log 2>&1 &
+echo 'output * mode 1440x900' >> "$YUUN_HOME/session/sway.conf"
+"$YUUN_HOME/session/start" >.local/sway.log 2>&1 &
 wm=$!
 trap 'kill "$wm" ${pointer:-} 2>/dev/null || true; wait || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
 for i in {1..50}; do
@@ -60,7 +64,15 @@ sleep .2
 test "$(ipc state)" = closed
 ipc apps
 sleep .3
-wtype -s 150 -d 30 yuunfixture -s 100 -k Return -s 100
+wtype -s 150 -d 30 yuunfixturezzz -k Return -s 100
+test "$(ipc state)" = apps
+wtype -s 150 -k BackSpace -k BackSpace -k BackSpace -s 150 -k Down -k Down -s 150 -k Return -s 100
+sleep .4
+test -f "$XDG_RUNTIME_DIR/second"
+test ! -f "$XDG_RUNTIME_DIR/launched"
+ipc apps
+sleep .3
+wtype -s 150 -d 30 yuunfixture -s 100 -k Down -k Up -k Up -k Return -s 100
 sleep .5
 test -f "$XDG_RUNTIME_DIR/launched"
 for n in One Two; do
@@ -91,7 +103,23 @@ ipc settings
 sleep .4
 grim .local/small.png
 session/restart >.local/qs.log 2>&1 &
+restarted=$!
 sleep 1
 test "$(ipc state)" = closed
+# Only terminate the child we started in this isolated runtime.
+kill -KILL "$restarted"
+wait "$restarted" 2>/dev/null || true
+if ipc state 2>/dev/null; then exit 1; fi
+kill -0 "$wm"
+wtype -s 150 -M logo -M shift -k r -m shift -m logo -s 150
+for i in {1..40}; do
+    if [[ $(ipc state 2>/dev/null) = closed ]]; then break; fi
+    sleep .1
+done
+test "$(ipc state)" = closed
+test "$(focused)" = "$target"
+wtype -s 150 -M logo -k space -m logo -s 150
+sleep .3
+test "$(ipc state)" = apps
 echo PASS
 qs -p "$YUUN_HOME/shell" kill
